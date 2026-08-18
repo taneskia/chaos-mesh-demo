@@ -1,0 +1,56 @@
+version: '3'
+
+# Phase 0 — kind cluster lifecycle.
+# Included as the `cluster:` namespace by the root Taskfile.
+
+vars:
+  CLUSTER_NAME: chaos-demo
+  KUBE_CONTEXT: kind-chaos-demo
+
+tasks:
+  up:
+    desc: Create the 3-node kind cluster (no-op if it already exists)
+    # status: is how Taskfile expresses "already done", rather than a guard
+    # inside the command. Taskfile reports it as up-to-date, and the intent is
+    # visible without reading shell.
+    status:
+      - kind get clusters 2>/dev/null | grep -qx {{.CLUSTER_NAME}}
+    preconditions:
+      # KIND_NODE_IMAGE comes from versions.env via the root Taskfile's dotenv.
+      # If it were empty, kind would silently fall back to whatever image is
+      # compiled into the kind binary — an unpinned cluster that looks fine.
+      - sh: '[ -n "$KIND_NODE_IMAGE" ]'
+        msg: |
+          KIND_NODE_IMAGE is empty — versions.env was not loaded.
+          Run tasks from the repo root, not from tasks/.
+    cmds:
+      - kind create cluster --name {{.CLUSTER_NAME}} --config cluster/kind-config.yaml --image "$KIND_NODE_IMAGE" --wait 120s
+      - task: namespaces
+      - task: info
+
+  down:
+    desc: Delete the kind cluster and everything in it
+    cmds:
+      # Named explicitly. Never `kind delete clusters --all` — other clusters on
+      # this machine are not ours to delete.
+      - kind delete cluster --name {{.CLUSTER_NAME}}
+
+  namespaces:
+    desc: Create/refresh the four namespaces this project owns
+    cmds:
+      - kubectl --context {{.KUBE_CONTEXT}} apply -f cluster/namespaces.yaml
+
+  info:
+    desc: Show cluster nodes, context, and the container runtime (needed in phase 5)
+    silent: true
+    cmds:
+      - 'echo "context:  $(kubectl config current-context)"'
+      - kubectl --context {{.KUBE_CONTEXT}} get nodes -o wide
+      - echo ""
+      # Phase 5 sets chaosDaemon.socketPath from this. If Chaos Mesh is pointed
+      # at the wrong runtime socket, NetworkChaos reports success and does
+      # nothing at all — so the runtime gets recorded here, at cluster creation,
+      # rather than guessed later.
+      - 'echo "container runtime:  $(kubectl --context {{.KUBE_CONTEXT}} get nodes -o jsonpath=''{.items[0].status.nodeInfo.containerRuntimeVersion}'')"'
+      - 'echo "namespaces:"'
+      - kubectl --context {{.KUBE_CONTEXT}} get ns -l app.kubernetes.io/part-of=chaos-demo

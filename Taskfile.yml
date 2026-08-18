@@ -1,0 +1,83 @@
+version: '3'
+
+# Root taskfile: dotenv, includes, and preflight. Nothing else belongs here.
+# Every phase adds exactly one file under tasks/ and one line to includes:.
+
+dotenv: ['versions.env']
+
+vars:
+  CLUSTER_NAME: chaos-demo
+
+includes:
+  cluster:
+    taskfile: ./tasks/Cluster.yml
+    desc: kind cluster lifecycle
+
+tasks:
+  default:
+    desc: List every available task
+    silent: true
+    cmds:
+      - task --list
+
+  preflight:
+    desc: Check the machine can actually run this demo (run before cluster:up)
+    silent: true
+    preconditions:
+      # 1. Devbox. Outside the devbox shell you get whatever kubectl/helm your
+      #    PATH happens to hold (asdf shims, brew, an old kubectl) and the
+      #    "reproducible" claim is void.
+      - sh: '[ -n "$DEVBOX_SHELL_ENABLED" ]'
+        msg: |
+          Not inside the Devbox shell.
+          Tool versions would come from your PATH instead of the pinned ones.
+          Fix:  devbox shell
+
+      # 2. Docker daemon. Everything runs on it; kind is just containers.
+      - sh: 'docker info >/dev/null 2>&1'
+        msg: |
+          Cannot reach the Docker daemon.
+          Docker is the one prerequisite this repo does not install for you
+          (it is a daemon, not a CLI — see docs/phase-0.md).
+          Fix:  start Docker Desktop, or  sudo systemctl start docker
+
+      # 3. Memory. This is the check most likely to fire on a laptop. The demo
+      #    app alone wants ~4 GB and the monitoring stack lands on top of it.
+      #    A default 4 GB Docker Desktop does not fail loudly — it OOM-kills
+      #    pods one at a time, which looks exactly like a chaos experiment you
+      #    did not run.
+      #    On macOS/Windows MemTotal is the Docker Desktop VM allocation.
+      #    On Linux there is no VM, so it is simply host RAM.
+      - sh: '[ "$(docker info --format json | jq -r .MemTotal)" -ge 8589934592 ]'
+        msg: |
+          Docker has less than 8 GB of memory available.
+          macOS/Windows: Docker Desktop -> Settings -> Resources -> Memory >= 8 GB.
+          Linux: this is host RAM; close things or use a bigger machine.
+
+      # 4. inotify limits (Linux only). kind runs every node as a container on
+      #    ONE host kernel, so all three nodes plus every pod share the host's
+      #    inotify budget. The stock Ubuntu/Pop!_OS values are sized for a
+      #    desktop, not for ~60 pods, and blowing the budget surfaces as
+      #    "too many open files" from kubelet or as pods stuck in CrashLoop —
+      #    with nothing in the cluster to indicate the host is the cause.
+      #    https://kind.sigs.k8s.io/docs/user/known-issues/#pod-errors-due-to-too-many-open-files
+      - sh: '[ "$(uname -s)" != Linux ] || [ "$(cat /proc/sys/fs/inotify/max_user_instances)" -ge 512 ]'
+        msg: |
+          fs.inotify.max_user_instances is too low for a 3-node kind cluster.
+          Fix (persistent):
+            echo 'fs.inotify.max_user_instances = 512' | sudo tee /etc/sysctl.d/99-kind.conf
+            sudo sysctl --system
+      - sh: '[ "$(uname -s)" != Linux ] || [ "$(cat /proc/sys/fs/inotify/max_user_watches)" -ge 524288 ]'
+        msg: |
+          fs.inotify.max_user_watches is too low for a 3-node kind cluster.
+          Fix (persistent):
+            echo 'fs.inotify.max_user_watches = 524288' | sudo tee -a /etc/sysctl.d/99-kind.conf
+            sudo sysctl --system
+
+    cmds:
+      - echo "preflight OK"
+      - echo "  docker      $(docker info --format json | jq -r .ServerVersion), $(( $(docker info --format json | jq -r .MemTotal) / 1024 / 1024 / 1024 )) GiB, $(docker info --format json | jq -r .NCPU) cpus"
+      - echo "  kubectl     $(kubectl version --client -o json | jq -r .clientVersion.gitVersion)"
+      - echo "  kind        $(kind version | cut -d' ' -f2)"
+      - echo "  helm        $(helm version --short)"
+      - echo "  node image  $KIND_NODE_IMAGE"

@@ -1,0 +1,35 @@
+# The four namespaces this project owns. Nothing outside these is ever touched.
+#
+#   otel-demo         the system under test (phase 1)
+#   monitoring        kube-prometheus-stack (phase 2)
+#   chaos-mesh        the fault injection control plane (phase 5)
+#   chaos-validation  throwaway workload used to prove Chaos Mesh works (phase 5)
+#
+# Applied, never created, so re-running is safe.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: otel-demo
+  labels:
+    app.kubernetes.io/part-of: chaos-demo
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    app.kubernetes.io/part-of: chaos-demo
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: chaos-mesh
+  labels:
+    app.kubernetes.io/part-of: chaos-demo
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: chaos-validation
+  labels:
+    app.kubernetes.io/part-of: chaos-demo

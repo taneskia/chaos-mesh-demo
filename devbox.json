@@ -1,0 +1,23 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.17.5/.schema/devbox.schema.json",
+  "packages": {
+    "kubectl":         "1.36.3",
+    "kind":            "0.32.0",
+    "kubernetes-helm": "3.20.2",
+    "go-task":         "3.48.0",
+    "jq":              "1.8.2",
+    "yq-go":           "4.53.3",
+    "k9s":             "0.51.0"
+  },
+  "shell": {
+    "init_hook": [
+      "echo",
+      "echo '  chaos-mesh-demo — devbox shell active'",
+      "echo '  kubectl '$(kubectl version --client -o json | jq -r .clientVersion.gitVersion)'  kind '$(kind version | cut -d\\  -f2)'  helm '$(helm version --short)",
+      "echo",
+      "echo '  next:  task preflight   then   task cluster:up'",
+      "echo '  all tasks:  task --list'",
+      "echo"
+    ]
+  }
+}

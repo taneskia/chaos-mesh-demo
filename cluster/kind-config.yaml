@@ -1,0 +1,20 @@
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: chaos-demo
+
+# One control-plane, two workers.
+#
+# Three nodes rather than one is a deliberate cost. Several later experiments are
+# only meaningful when pods can actually be scheduled apart:
+#   - phase 7's pod-kill contrast depends on replicas not sharing a fate
+#   - phase 8's fix uses podAntiAffinity, which is a no-op on a single node
+#   - NetworkChaos between pods on different nodes exercises the real path
+# On a single-node cluster all of those quietly degrade into something that looks
+# like it worked but proved nothing.
+#
+# The node image is NOT set here. It is passed by tasks/Cluster.yml from
+# KIND_NODE_IMAGE in versions.env, so there is exactly one place to change it.
+nodes:
+  - role: control-plane
+  - role: worker
+  - role: worker
